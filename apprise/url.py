@@ -805,8 +805,11 @@ class URLBase:
             list: A unique list containing all of the elements in the path
         """
 
+        # The entries of a decoded string are decoded too
+        decoded = isinstance(content, URLDecodedStr)
+
         content = parse_list(content, allow_whitespace=allow_whitespace)
-        if unquote:
+        if unquote and not decoded:
             content = [URLBase.unquote(x) for x in filter(bool, content)]
 
         return content

@@ -446,6 +446,48 @@ def test_typed_options_kept(schema, param, key, safe, value):
     assert results[key] == value
 
 
+@pytest.mark.parametrize(
+    "url, param, key",
+    [
+        ("amqp://localhost", "to", "targets"),
+        ("apprise://localhost/token", "tags", "tags"),
+        ("ircs://localhost", "to", "targets"),
+        ("opush://token", "to", "targets"),
+        ("sendgrid://key:me@example.com", "to", "targets"),
+        ("sendgrid://key:me@example.com", "cc", "cc"),
+        ("sendgrid://key:me@example.com", "bcc", "bcc"),
+        ("xmpps://me:pass@localhost", "to", "targets"),
+    ],
+)
+def test_lists_decoded_once(url, param, key):
+    """Each entry of a list is decoded once too."""
+    schema = url.split(":", 1)[0]
+    entries = quote(f"abc,{TEXT}", safe="")
+    results = N_MGR[schema].parse_url(f"{url}?{param}={entries}")
+    assert {"abc", TEXT} <= set(results[key])
+
+
+def test_amqp_address_kept():
+    """RabbitMQ needs the names in an AMQP 1.0 address to be encoded."""
+    address = "/exchanges/amq.direct/my-routing_key%2F123"
+    results = N_MGR["amqp"].parse_url(
+        f"amqp://localhost?version=1.0&to={quote(address)}"
+    )
+    assert results["targets"] == [address]
+
+
+def test_saved_mattermost_targets_restored():
+    """url() encodes some entries of ?to= twice; they are read back."""
+    targets = ["#general", "50%25"]
+    obj = N_MGR["mmost"](token="a" * 24, host="localhost", targets=targets)
+    assert "to=%23general%2C50%252525&" in f"{obj.url()}&"
+
+    # The URL does not change if it is read and written again
+    again = Apprise.instantiate(obj.url())
+    assert again.targets == obj.targets
+    assert again.url() == obj.url()
+
+
 @pytest.mark.parametrize("value", [" left right ", "a+w/d=", TEXT])
 def test_options_round_trip(value):
     """A password or key path is the same after a URL is written and read."""
